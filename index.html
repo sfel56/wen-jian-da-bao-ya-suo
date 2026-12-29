@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:,">
-<title>文件打包压缩</title>
+<title>文件打包压缩与解压</title>
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
@@ -15,7 +15,7 @@
     font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
     font-size: 16px;
     line-height: 1.55;
-    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
   .wrap { max-width: 760px; margin: 0 auto; padding: 22px 16px 34px; }
   h1 { font-size: 26px; margin: 4px 0 6px; font-weight: 700; }
@@ -112,14 +112,55 @@
   .notes { font-size: 13px; color: #8ea3c0; }
   .notes p { margin: 0 0 8px; }
   .notes p:last-child { margin-bottom: 0; }
+
+  .tabs { display: -webkit-box; display: -webkit-flex; display: flex; margin-bottom: 16px; }
+  .tab-btn {
+    -webkit-box-flex: 1; -webkit-flex: 1; flex: 1;
+    min-height: 50px; font-size: 17px; font-weight: 700;
+    background: #121b2a; color: #9fb0c7;
+    border: 1px solid #2c3d5c; cursor: pointer; padding: 10px 8px;
+  }
+  .tab-btn:first-child { border-radius: 12px 0 0 12px; }
+  .tab-btn:last-child { border-radius: 0 12px 12px 0; border-left: none; }
+  .tab-btn.active { background: #1f7ae0; color: #ffffff; }
+  #archiveInput { position: absolute; left: -9999px; top: -9999px; width: 1px; height: 1px; opacity: 0; }
+  .dl-link {
+    display: inline-block; min-height: 44px; line-height: 44px;
+    background: #15965c; color: #ffffff; text-decoration: none;
+    border-radius: 10px; padding: 0 14px; font-size: 14px; font-weight: 700;
+    white-space: nowrap;
+  }
+  .preview-btn {
+    min-height: 44px; background: transparent; color: #7cc4ff;
+    border: 1px solid #2c3d5c; border-radius: 10px;
+    font-size: 14px; cursor: pointer; padding: 0 12px; margin-right: 8px;
+    white-space: nowrap;
+  }
+  .preview-box {
+    display: none; margin-top: 10px; background: #0e1624;
+    border: 1px solid #2c3d5c; border-radius: 10px; padding: 12px;
+    font-size: 13px; white-space: pre-wrap; word-break: break-all;
+    max-height: 320px; overflow: auto;
+  }
+  .preview-box img { max-width: 100%; display: block; margin: 0 auto; }
+  table.fmt { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.fmt th, table.fmt td {
+    border: 1px solid #26344c; padding: 8px; text-align: left; vertical-align: top;
+  }
+  table.fmt th { color: #c4d3e8; background: #121b2a; }
   footer { text-align: center; padding: 8px 0 4px; font-size: 14px; }
   footer a { color: #7cc4ff; text-decoration: none; display: inline-block; padding: 12px 18px; min-height: 44px; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>文件打包压缩</h1>
-  <p class="sub">选择任意文件（可多选、任意类型），在浏览器本地打包成 ZIP 压缩包下载，不上传服务器。</p>
+  <h1>文件打包压缩与解压</h1>
+  <p class="sub">在浏览器本地打包压缩或解压文件，不上传服务器。打包可输出 ZIP / TAR / TAR.GZ / GZ；解压支持 ZIP、TAR、TAR.GZ、GZ。</p>
+  <div class="tabs">
+    <button type="button" class="tab-btn active" id="tabPack">打包压缩</button>
+    <button type="button" class="tab-btn" id="tabExtract">解压</button>
+  </div>
+  <div id="packSection">
 
   <div class="card">
     <label class="pick-label" for="fileInput">
@@ -144,6 +185,15 @@
         <input type="text" id="zipName" value="压缩包.zip">
       </div>
       <div class="col">
+        <label class="field" for="formatSelect">输出格式</label>
+        <select id="formatSelect">
+          <option value="zip" selected>ZIP（.zip，通用）</option>
+          <option value="tar">TAR（.tar，仅打包不压缩）</option>
+          <option value="targz">TAR.GZ（.tar.gz）</option>
+          <option value="gz">GZ（.gz，仅单个文件）</option>
+        </select>
+      </div>
+      <div class="col">
         <label class="field" for="levelSelect">压缩等级</label>
         <select id="levelSelect">
           <option value="0">仅存储（不压缩，最快）</option>
@@ -160,11 +210,39 @@
     </div>
   </div>
 
+  </div>
+
+  <div id="extractSection" style="display:none;">
+    <div class="card">
+      <label class="pick-label" for="archiveInput">
+        <span class="big">点这里选择压缩包</span>
+        <span class="small">支持 .zip / .tar / .tar.gz / .tgz / .gz，以及 .jar / .apk / .epub；本地解压不上传</span>
+      </label>
+      <input type="file" id="archiveInput" accept=".zip,.tar,.gz,.tgz,.jar,.apk,.epub,.7z,.rar,.bz2,.xz">
+      <div class="warn" id="extractWarn"></div>
+      <div class="status" id="extractStatus"></div>
+    </div>
+    <div class="card" id="extractResultCard" style="display:none;">
+      <div class="stats" id="extractStats"></div>
+      <ul class="file-list" id="extractList"></ul>
+      <button type="button" class="btn btn-primary" id="downloadAllBtn" style="margin-top:12px;">全部下载</button>
+      <div class="hint">每个文件点「下载」保存；Via 里点了没反应就长按下载按钮保存链接。「全部下载」会逐个触发，浏览器可能拦截多个下载，被拦时请逐个点。</div>
+    </div>
+  </div>
+
   <div class="card notes">
-    <p>· 全部在本地浏览器里打包，文件不会上传到任何服务器。</p>
-    <p>· 同名文件会自动改名（如「照片 (2).jpg」），不会互相覆盖；中文文件名可正常解压。</p>
-    <p>· 打包要把文件读进内存，建议文件总大小不超过约 200 MB；超过会给出提醒，太大的文件可能导致浏览器卡顿或失败。</p>
-    <p>· 不支持加密压缩包，也不支持分卷压缩。图片、视频、已压缩文件本身很难再压小，压缩率低是正常的。</p>
+    <p><b style="color:#c4d3e8;">支持格式</b></p>
+    <table class="fmt">
+      <tr><th>操作</th><th>支持</th><th>不支持及原因</th></tr>
+      <tr><td>打包压缩输出</td><td>.zip、.tar、.tar.gz、.gz（单个文件）</td>
+        <td>.7z / .rar / .bz2 / .xz：浏览器本地无可用编码器，未内嵌</td></tr>
+      <tr><td>解压</td><td>.zip（含 ZIP64、中文名；.jar / .apk / .epub 同为 ZIP 结构）、.tar、.tar.gz / .tgz、.gz</td>
+        <td>.7z / .rar / .bz2 / .tar.bz2 / .xz / .tar.xz：纯 JS 解码体积过大未内嵌；加密 ZIP、ZIP 内 BZip2/LZMA 等特殊压缩方法也不支持，请先转成普通 .zip</td></tr>
+    </table>
+    <p style="margin-top:10px;">· 全部在本地浏览器里处理，文件不会上传到任何服务器。</p>
+    <p>· 打包时同名文件会自动改名（如「照片 (2).jpg」），中文文件名可正常解压；解压时旧式 GBK 中文名会尽力识别。</p>
+    <p>· 处理要把文件读进内存，建议单个压缩包及文件总大小不超过约 200 MB；超过会给出提醒，太大的文件可能导致浏览器卡顿或失败。</p>
+    <p>· 不支持加密压缩和分卷压缩。图片、视频、已压缩文件本身很难再压小，压缩率低是正常的。</p>
   </div>
 
   <footer><a href="https://123476.xyz">← 返回主站 123476.xyz</a></footer>
@@ -596,6 +674,705 @@ function buildZip(entries, level) {
   };
 }
 
+
+/* ---- UTF-8 解码（严格模式失败返回 null）与文件名解码 ---- */
+function utf8Decode(bytes) {
+  var out = [];
+  var i = 0;
+  while (i < bytes.length) {
+    var b = bytes[i];
+    var cp, need;
+    if (b < 0x80) { cp = b; need = 0; }
+    else if (b >= 0xC2 && b <= 0xDF) { cp = b & 0x1F; need = 1; }
+    else if (b >= 0xE0 && b <= 0xEF) { cp = b & 0x0F; need = 2; }
+    else if (b >= 0xF0 && b <= 0xF4) { cp = b & 0x07; need = 3; }
+    else { return null; }
+    if (i + need >= bytes.length && need > 0) { return null; }
+    var j;
+    for (j = 1; j <= need; j++) {
+      var cb = bytes[i + j];
+      if ((cb & 0xC0) !== 0x80) { return null; }
+      cp = (cp << 6) | (cb & 0x3F);
+    }
+    if (need === 2 && cp < 0x800) { return null; }
+    if (need === 3 && (cp < 0x10000 || cp > 0x10FFFF)) { return null; }
+    if (cp >= 0xD800 && cp <= 0xDFFF) { return null; }
+    if (cp > 0xFFFF) {
+      cp -= 0x10000;
+      out.push(String.fromCharCode(0xD800 + (cp >> 10), 0xDC00 + (cp & 0x3FF)));
+    } else {
+      out.push(String.fromCharCode(cp));
+    }
+    i += need + 1;
+  }
+  return out.join('');
+}
+
+function decodeNameBytes(bytes, isUtf8) {
+  var s = utf8Decode(bytes);
+  if (s !== null) { return s; }
+  if (!isUtf8 && typeof TextDecoder !== 'undefined') {
+    try {
+      return new TextDecoder('gbk').decode(bytes);
+    } catch (e) { /* Via 不支持 GBK 时走下面兜底 */ }
+  }
+  var out = '';
+  var i;
+  for (i = 0; i < bytes.length; i++) { out += String.fromCharCode(bytes[i]); }
+  return out;
+}
+
+function sanitizeDownloadName(name) {
+  var n = String(name || '').replace(/\\/g, '/');
+  var parts = n.split('/');
+  var base = '';
+  var i;
+  for (i = parts.length - 1; i >= 0; i--) {
+    if (parts[i] && parts[i] !== '.' && parts[i] !== '..') { base = parts[i]; break; }
+  }
+  base = base.replace(/[\\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^\.+/, '');
+  return base || '未命名文件';
+}
+
+/* ---- INFLATE（DEFLATE 解压：存储/固定哈夫曼/动态哈夫曼） ---- */
+function InflateReader(data, start) {
+  this.data = data;
+  this.pos = start || 0;
+  this.bitBuf = 0;
+  this.bitCnt = 0;
+}
+InflateReader.prototype.bits = function (count) {
+  while (this.bitCnt < count) {
+    if (this.pos >= this.data.length) { throw new Error('压缩数据不完整'); }
+    this.bitBuf |= this.data[this.pos] << this.bitCnt;
+    this.pos++;
+    this.bitCnt += 8;
+  }
+  var value = this.bitBuf & ((1 << count) - 1);
+  this.bitBuf >>>= count;
+  this.bitCnt -= count;
+  return value;
+};
+InflateReader.prototype.alignByte = function () {
+  var drop = this.bitCnt % 8;
+  this.bitBuf >>>= drop;
+  this.bitCnt -= drop;
+};
+
+function buildHuffman(lengths) {
+  var counts = [];
+  var i;
+  for (i = 0; i < 16; i++) { counts.push(0); }
+  for (i = 0; i < lengths.length; i++) { counts[lengths[i]]++; }
+  counts[0] = 0;
+  var offsets = [0];
+  for (i = 1; i < 16; i++) { offsets.push(offsets[i - 1] + counts[i - 1]); }
+  var symbols = [];
+  for (i = 0; i < lengths.length; i++) {
+    if (lengths[i] !== 0) {
+      symbols[offsets[lengths[i]]++] = i;
+    }
+  }
+  return { counts: counts, symbols: symbols };
+}
+function huffmanDecode(reader, huff) {
+  var code = 0;
+  var first = 0;
+  var index = 0;
+  var len;
+  for (len = 1; len <= 15; len++) {
+    code |= reader.bits(1);
+    var count = huff.counts[len];
+    if (code - first < count) {
+      return huff.symbols[index + (code - first)];
+    }
+    index += count;
+    first = (first + count) << 1;
+    code <<= 1;
+  }
+  throw new Error('压缩数据损坏（哈夫曼编码无效）');
+}
+
+/* 返回 {data:Uint8Array, bytesRead:从 start 起消费的字节数} */
+function inflateData(data, start, maxOutput) {
+  var reader = new InflateReader(data, start || 0);
+  var out = [];
+  var limit = maxOutput || (512 * 1024 * 1024);
+  var done = false;
+  while (!done) {
+    var bfinal = reader.bits(1);
+    var btype = reader.bits(2);
+    if (btype === 0) {
+      reader.alignByte();
+      /* 对齐后 bitBuf 里可能还留着整字节，先取出来 */
+      var header = [];
+      while (header.length < 4) {
+        if (reader.bitCnt >= 8) {
+          header.push(reader.bitBuf & 0xFF);
+          reader.bitBuf >>>= 8;
+          reader.bitCnt -= 8;
+        } else {
+          if (reader.pos >= data.length) { throw new Error('压缩数据不完整'); }
+          header.push(data[reader.pos++]);
+        }
+      }
+      var len = header[0] | (header[1] << 8);
+      var nlen = header[2] | (header[3] << 8);
+      if ((len & 0xFFFF) !== ((~nlen) & 0xFFFF)) { throw new Error('压缩数据损坏（存储块校验失败）'); }
+      var i;
+      for (i = 0; i < len; i++) {
+        var byte;
+        if (reader.bitCnt >= 8) {
+          byte = reader.bitBuf & 0xFF;
+          reader.bitBuf >>>= 8;
+          reader.bitCnt -= 8;
+        } else {
+          if (reader.pos >= data.length) { throw new Error('压缩数据不完整'); }
+          byte = data[reader.pos++];
+        }
+        out.push(byte);
+      }
+    } else if (btype === 1 || btype === 2) {
+      var litLengths = [];
+      var distLengths = [];
+      var k;
+      if (btype === 1) {
+        for (k = 0; k < 288; k++) {
+          litLengths.push(k <= 143 ? 8 : (k <= 255 ? 9 : (k <= 279 ? 7 : 8)));
+        }
+        for (k = 0; k < 32; k++) { distLengths.push(5); }
+      } else {
+        var hlit = reader.bits(5) + 257;
+        var hdist = reader.bits(5) + 1;
+        var hclen = reader.bits(4) + 4;
+        var order = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+        var codeLengths = [];
+        for (k = 0; k < 19; k++) { codeLengths.push(0); }
+        for (k = 0; k < hclen; k++) { codeLengths[order[k]] = reader.bits(3); }
+        var codeHuff = buildHuffman(codeLengths);
+        var allLengths = [];
+        while (allLengths.length < hlit + hdist) {
+          var sym = huffmanDecode(reader, codeHuff);
+          if (sym <= 15) {
+            allLengths.push(sym);
+          } else if (sym === 16) {
+            if (allLengths.length === 0) { throw new Error('压缩数据损坏'); }
+            var prevLen = allLengths[allLengths.length - 1];
+            var rep16 = 3 + reader.bits(2);
+            while (rep16-- > 0) { allLengths.push(prevLen); }
+          } else if (sym === 17) {
+            var rep17 = 3 + reader.bits(3);
+            while (rep17-- > 0) { allLengths.push(0); }
+          } else {
+            var rep18 = 11 + reader.bits(7);
+            while (rep18-- > 0) { allLengths.push(0); }
+          }
+        }
+        litLengths = allLengths.slice(0, hlit);
+        distLengths = allLengths.slice(hlit, hlit + hdist);
+        while (distLengths.length < 32) { distLengths.push(0); }
+      }
+      var litHuff = buildHuffman(litLengths);
+      var distHuff = buildHuffman(distLengths);
+      for (;;) {
+        var symbol = huffmanDecode(reader, litHuff);
+        if (symbol < 256) {
+          out.push(symbol);
+        } else if (symbol === 256) {
+          break;
+        } else {
+          var li = symbol - 257;
+          if (li >= LEN_BASE.length) { throw new Error('压缩数据损坏（长度码无效）'); }
+          var length = LEN_BASE[li] + (LEN_EXTRA[li] ? reader.bits(LEN_EXTRA[li]) : 0);
+          var distSym = huffmanDecode(reader, distHuff);
+          if (distSym >= DIST_BASE.length) { throw new Error('压缩数据损坏（距离码无效）'); }
+          var dist = DIST_BASE[distSym] + (DIST_EXTRA[distSym] ? reader.bits(DIST_EXTRA[distSym]) : 0);
+          if (dist > out.length) { throw new Error('压缩数据损坏（回溯距离超出）'); }
+          var from = out.length - dist;
+          var m;
+          for (m = 0; m < length; m++) {
+            out.push(out[from + m]);
+          }
+        }
+        if (out.length > limit) { throw new Error('解压后文件过大（超过约 512 MB），浏览器内存不足，已停止'); }
+      }
+    } else {
+      throw new Error('压缩数据损坏（块类型无效）');
+    }
+    if (out.length > limit) { throw new Error('解压后文件过大（超过约 512 MB），浏览器内存不足，已停止'); }
+    done = !!bfinal;
+  }
+  reader.alignByte();
+  var consumed = reader.pos - (start || 0) - Math.floor(reader.bitCnt / 8);
+  return { data: new Uint8Array(out), bytesRead: consumed };
+}
+
+function deflateStored(data) {
+  var out = [];
+  var offset = 0;
+  if (data.length === 0) {
+    return new Uint8Array([1, 0, 0, 255, 255]);
+  }
+  while (offset < data.length) {
+    var piece = Math.min(65535, data.length - offset);
+    var last = (offset + piece >= data.length) ? 1 : 0;
+    out.push(last);
+    out.push(piece & 0xFF);
+    out.push((piece >> 8) & 0xFF);
+    var nlen = (~piece) & 0xFFFF;
+    out.push(nlen & 0xFF);
+    out.push((nlen >> 8) & 0xFF);
+    var i;
+    for (i = 0; i < piece; i++) { out.push(data[offset + i]); }
+    offset += piece;
+  }
+  return new Uint8Array(out);
+}
+
+/* ---- GZIP ---- */
+function buildGzip(data, level) {
+  var body = (level > 0) ? deflateData(data, level) : deflateStored(data);
+  var crc = crc32(data);
+  var out = new Uint8Array(10 + body.length + 8);
+  out[0] = 0x1F; out[1] = 0x8B; out[2] = 8; out[3] = 0;
+  out[4] = 0; out[5] = 0; out[6] = 0; out[7] = 0;
+  out[8] = 0; out[9] = 255;
+  out.set(body, 10);
+  var tail = 10 + body.length;
+  out[tail] = crc & 0xFF;
+  out[tail + 1] = (crc >> 8) & 0xFF;
+  out[tail + 2] = (crc >> 16) & 0xFF;
+  out[tail + 3] = (crc >>> 24) & 0xFF;
+  var isize = data.length >>> 0;
+  out[tail + 4] = isize & 0xFF;
+  out[tail + 5] = (isize >> 8) & 0xFF;
+  out[tail + 6] = (isize >> 16) & 0xFF;
+  out[tail + 7] = (isize >>> 24) & 0xFF;
+  return out;
+}
+
+/* 返回 {data, name}；支持多成员拼接 */
+function gunzipData(data) {
+  var chunks = [];
+  var total = 0;
+  var pos = 0;
+  var innerName = '';
+  while (pos < data.length) {
+    if (pos + 18 > data.length || data[pos] !== 0x1F || data[pos + 1] !== 0x8B) {
+      if (chunks.length === 0) { throw new Error('不是有效的 GZIP 文件'); }
+      break;
+    }
+    if (data[pos + 2] !== 8) { throw new Error('GZIP 压缩方法不支持'); }
+    var flg = data[pos + 3];
+    var p = pos + 10;
+    if (flg & 0x04) {
+      if (p + 2 > data.length) { throw new Error('GZIP 文件头损坏'); }
+      var xlen = data[p] | (data[p + 1] << 8);
+      p += 2 + xlen;
+    }
+    if (flg & 0x08) {
+      var nameStart = p;
+      while (p < data.length && data[p] !== 0) { p++; }
+      if (!innerName) {
+        innerName = decodeNameBytes(data.subarray(nameStart, p), false);
+      }
+      p++;
+    }
+    if (flg & 0x10) {
+      while (p < data.length && data[p] !== 0) { p++; }
+      p++;
+    }
+    if (flg & 0x02) { p += 2; }
+    if (p > data.length) { throw new Error('GZIP 文件头损坏'); }
+    var inflated = inflateData(data, p);
+    var trailer = p + inflated.bytesRead;
+    if (trailer + 8 > data.length) { throw new Error('GZIP 文件不完整'); }
+    var expectCrc = (data[trailer] | (data[trailer + 1] << 8) |
+      (data[trailer + 2] << 16) | (data[trailer + 3] << 24)) >>> 0;
+    var expectSize = (data[trailer + 4] | (data[trailer + 5] << 8) |
+      (data[trailer + 6] << 16) | (data[trailer + 7] << 24)) >>> 0;
+    if (crc32(inflated.data) !== expectCrc) {
+      throw new Error('GZIP 校验失败（CRC 不一致），文件可能已损坏');
+    }
+    if ((inflated.data.length >>> 0) !== expectSize) {
+      throw new Error('GZIP 校验失败（大小不一致），文件可能已损坏');
+    }
+    chunks.push(inflated.data);
+    total += inflated.data.length;
+    pos = trailer + 8;
+  }
+  var out = new Uint8Array(total);
+  var offset = 0;
+  var i;
+  for (i = 0; i < chunks.length; i++) {
+    out.set(chunks[i], offset);
+    offset += chunks[i].length;
+  }
+  return { data: out, name: innerName };
+}
+
+/* ---- TAR ---- */
+function tarOctal(bytes, start, length) {
+  if (bytes[start] & 0x80) {
+    var value = bytes[start] & 0x7F;
+    var i;
+    for (i = 1; i < length; i++) {
+      value = value * 256 + bytes[start + i];
+    }
+    return value;
+  }
+  var str = '';
+  var j;
+  for (j = 0; j < length; j++) {
+    var c = bytes[start + j];
+    if (c === 0 || c === 32) {
+      if (str.length > 0) { break; }
+      continue;
+    }
+    str += String.fromCharCode(c);
+  }
+  return str ? parseInt(str, 8) : 0;
+}
+function tarStringBytes(bytes, start, length) {
+  var end = start;
+  while (end < start + length && bytes[end] !== 0) { end++; }
+  return bytes.subarray(start, end);
+}
+function looksLikeTar(data) {
+  if (data.length < 512) { return false; }
+  var magic = '';
+  var i;
+  for (i = 257; i < 262; i++) { magic += String.fromCharCode(data[i]); }
+  if (magic === 'ustar') { return true; }
+  var stored = tarOctal(data, 148, 8);
+  if (!stored) { return false; }
+  var sum = 0;
+  for (i = 0; i < 512; i++) {
+    sum += (i >= 148 && i < 156) ? 32 : data[i];
+  }
+  return sum === stored;
+}
+function parseTar(data) {
+  var entries = [];
+  var warnings = [];
+  var pos = 0;
+  var pendingName = null;
+  while (pos + 512 <= data.length) {
+    var block = data.subarray(pos, pos + 512);
+    var allZero = true;
+    var i;
+    for (i = 0; i < 512; i++) {
+      if (block[i] !== 0) { allZero = false; break; }
+    }
+    if (allZero) { break; }
+    var nameBytes = tarStringBytes(block, 0, 100);
+    var size = tarOctal(block, 124, 12);
+    var type = String.fromCharCode(block[156] || 48);
+    var prefixBytes = tarStringBytes(block, 345, 155);
+    var name = decodeNameBytes(nameBytes, false);
+    if (prefixBytes.length > 0) {
+      name = decodeNameBytes(prefixBytes, false) + '/' + name;
+    }
+    var dataStart = pos + 512;
+    if (dataStart + size > data.length) {
+      throw new Error('TAR 文件不完整（条目数据被截断）');
+    }
+    var content = data.subarray(dataStart, dataStart + size);
+    if (type === 'L') {
+      pendingName = decodeNameBytes(tarStringBytes(content, 0, content.length), false);
+    } else if (type === 'x' || type === 'g') {
+      var text = decodeNameBytes(content, false);
+      var match = /(?:^|\n)\d+ path=([^\n]*)/.exec(text);
+      if (match && type === 'x') { pendingName = match[1]; }
+    } else if (type === '5') {
+      entries.push({ name: pendingName || name, data: new Uint8Array(0), isDir: true });
+      pendingName = null;
+    } else if (type === '0' || type === '\0' || type === '7') {
+      entries.push({
+        name: pendingName || name,
+        data: new Uint8Array(content),
+        isDir: false
+      });
+      pendingName = null;
+    } else {
+      warnings.push('跳过不支持的 TAR 条目类型「' + type + '」：' + (pendingName || name));
+      pendingName = null;
+    }
+    pos = dataStart + Math.ceil(size / 512) * 512;
+  }
+  return { entries: entries, warnings: warnings };
+}
+
+function buildTar(entries) {
+  var names = [];
+  var i;
+  for (i = 0; i < entries.length; i++) { names.push(entries[i].name); }
+  var finalNames = dedupeNames(names);
+  var chunks = [];
+  var totalOriginal = 0;
+
+  function writeOctal(header, start, length, value) {
+    var str = value.toString(8);
+    while (str.length < length - 1) { str = '0' + str; }
+    var j;
+    for (j = 0; j < length - 1 && j < str.length; j++) {
+      header[start + j] = str.charCodeAt(j);
+    }
+    header[start + length - 1] = 0;
+  }
+  function makeHeader(name, size, type, mtime) {
+    var header = new Uint8Array(512);
+    var nameBytes = utf8Encode(name);
+    var prefixBytes = new Uint8Array(0);
+    if (nameBytes.length > 100) {
+      var slash = name.lastIndexOf('/');
+      var splitOk = false;
+      while (slash > 0) {
+        var pre = utf8Encode(name.substring(0, slash));
+        var rest = utf8Encode(name.substring(slash + 1));
+        if (pre.length <= 155 && rest.length <= 100 && rest.length > 0) {
+          prefixBytes = pre;
+          nameBytes = rest;
+          splitOk = true;
+          break;
+        }
+        slash = name.lastIndexOf('/', slash - 1);
+      }
+      if (!splitOk) { return null; }
+    }
+    header.set(nameBytes, 0);
+    writeOctal(header, 100, 8, 0x1A4); /* 0644 */
+    writeOctal(header, 108, 8, 0);
+    writeOctal(header, 116, 8, 0);
+    writeOctal(header, 124, 12, size);
+    writeOctal(header, 136, 12, mtime);
+    var j;
+    for (j = 148; j < 156; j++) { header[j] = 32; }
+    header[156] = type.charCodeAt(0);
+    var magic = 'ustar';
+    for (j = 0; j < 5; j++) { header[257 + j] = magic.charCodeAt(j); }
+    header[262] = 48; /* version "0" */
+    header[263] = 48;
+    if (prefixBytes.length > 0) { header.set(prefixBytes, 345); }
+    var sum = 0;
+    for (j = 0; j < 512; j++) { sum += header[j]; }
+    var chk = sum.toString(8);
+    while (chk.length < 6) { chk = '0' + chk; }
+    for (j = 0; j < 6; j++) { header[148 + j] = chk.charCodeAt(j); }
+    header[154] = 0;
+    header[155] = 32;
+    return header;
+  }
+  function pushPadded(content) {
+    chunks.push(content);
+    var pad = (512 - (content.length % 512)) % 512;
+    if (pad > 0) { chunks.push(new Uint8Array(pad)); }
+  }
+
+  for (i = 0; i < entries.length; i++) {
+    var entry = entries[i];
+    var mtime = Math.floor((entry.date ? entry.date.getTime() : Date.now()) / 1000);
+    var header = makeHeader(finalNames[i], entry.data.length, '0', mtime);
+    if (!header) {
+      /* 路径太长无法拆分：用 GNU 长文件名条目 */
+      var longName = utf8Encode(finalNames[i]);
+      var longContent = new Uint8Array(longName.length + 1);
+      longContent.set(longName, 0);
+      chunks.push(makeHeader('././@LongLink', longContent.length, 'L', mtime));
+      pushPadded(longContent);
+      header = makeHeader(finalNames[i].substring(0, 90), entry.data.length, '0', mtime);
+    }
+    chunks.push(header);
+    pushPadded(entry.data);
+    totalOriginal += entry.data.length;
+  }
+  chunks.push(new Uint8Array(1024));
+
+  var total = 0;
+  for (i = 0; i < chunks.length; i++) { total += chunks[i].length; }
+  var out = new Uint8Array(total);
+  var pos = 0;
+  for (i = 0; i < chunks.length; i++) {
+    out.set(chunks[i], pos);
+    pos += chunks[i].length;
+  }
+  return { bytes: out, totalOriginal: totalOriginal, finalNames: finalNames };
+}
+
+/* ---- ZIP 解压 ---- */
+function readU16(data, pos) { return data[pos] | (data[pos + 1] << 8); }
+function readU32(data, pos) {
+  return (data[pos] | (data[pos + 1] << 8) | (data[pos + 2] << 16) |
+    (data[pos + 3] << 24)) >>> 0;
+}
+function readU64(data, pos) {
+  var low = readU32(data, pos);
+  var high = readU32(data, pos + 4);
+  var value = high * 4294967296 + low;
+  if (value > 9007199254740991) { throw new Error('ZIP64 数值过大，无法处理'); }
+  return value;
+}
+function parseZip(data) {
+  var entries = [];
+  var warnings = [];
+  var eocdPos = -1;
+  var scanStart = Math.max(0, data.length - 22 - 65536);
+  var i;
+  for (i = data.length - 22; i >= scanStart; i--) {
+    if (readU32(data, i) === 0x06054b50 &&
+        i + 22 + readU16(data, i + 20) === data.length) {
+      eocdPos = i;
+      break;
+    }
+  }
+  if (eocdPos < 0) { throw new Error('不是有效的 ZIP 文件（找不到中央目录）'); }
+  var count = readU16(data, eocdPos + 10);
+  var centralPos = readU32(data, eocdPos + 16);
+  if (count === 0xFFFF || centralPos === 0xFFFFFFFF) {
+    /* ZIP64：定位器在 EOCD 前 20 字节 */
+    var locatorPos = eocdPos - 20;
+    if (locatorPos < 0 || readU32(data, locatorPos) !== 0x07064b50) {
+      throw new Error('ZIP64 目录定位失败');
+    }
+    var recordPos = readU64(data, locatorPos + 8);
+    if (readU32(data, recordPos) !== 0x06064b50) {
+      throw new Error('ZIP64 目录损坏');
+    }
+    count = readU64(data, recordPos + 32);
+    centralPos = readU64(data, recordPos + 48);
+  }
+  var pos = centralPos;
+  var n;
+  for (n = 0; n < count; n++) {
+    if (pos + 46 > data.length || readU32(data, pos) !== 0x02014b50) {
+      throw new Error('ZIP 中央目录损坏');
+    }
+    var flags = readU16(data, pos + 8);
+    var method = readU16(data, pos + 10);
+    var crc = readU32(data, pos + 16);
+    var compSize = readU32(data, pos + 20);
+    var origSize = readU32(data, pos + 24);
+    var nameLen = readU16(data, pos + 28);
+    var extraLen = readU16(data, pos + 30);
+    var commentLen = readU16(data, pos + 32);
+    var localOffset = readU32(data, pos + 42);
+    var nameBytes = data.subarray(pos + 46, pos + 46 + nameLen);
+    var name = decodeNameBytes(nameBytes, !!(flags & 0x0800));
+    /* ZIP64 扩展字段 */
+    var extraPos = pos + 46 + nameLen;
+    var extraEnd = extraPos + extraLen;
+    while (extraPos + 4 <= extraEnd) {
+      var tag = readU16(data, extraPos);
+      var fieldLen = readU16(data, extraPos + 2);
+      if (tag === 0x0001) {
+        var p = extraPos + 4;
+        if (origSize === 0xFFFFFFFF) { origSize = readU64(data, p); p += 8; }
+        if (compSize === 0xFFFFFFFF) { compSize = readU64(data, p); p += 8; }
+        if (localOffset === 0xFFFFFFFF) { localOffset = readU64(data, p); p += 8; }
+      }
+      extraPos += 4 + fieldLen;
+    }
+    pos = extraEnd + commentLen;
+
+    if (/\/$/.test(name)) {
+      entries.push({ name: name, data: new Uint8Array(0), isDir: true });
+      continue;
+    }
+    if (flags & 0x0001) {
+      warnings.push('「' + name + '」是加密文件，浏览器本地不支持解密，已跳过。');
+      continue;
+    }
+    if (method !== 0 && method !== 8) {
+      var methodNames = { 9: 'Deflate64', 12: 'BZip2', 14: 'LZMA', 93: 'Zstandard', 95: 'XZ' };
+      warnings.push('「' + name + '」使用 ' + (methodNames[method] || ('方法 ' + method)) +
+        ' 压缩，浏览器本地不支持，已跳过。');
+      continue;
+    }
+    if (localOffset + 30 > data.length || readU32(data, localOffset) !== 0x04034b50) {
+      warnings.push('「' + name + '」本地文件头损坏，已跳过。');
+      continue;
+    }
+    var localNameLen = readU16(data, localOffset + 26);
+    var localExtraLen = readU16(data, localOffset + 28);
+    var dataStart = localOffset + 30 + localNameLen + localExtraLen;
+    if (dataStart + compSize > data.length) {
+      warnings.push('「' + name + '」数据不完整，已跳过。');
+      continue;
+    }
+    var compressed = data.subarray(dataStart, dataStart + compSize);
+    var content;
+    try {
+      content = (method === 0) ? new Uint8Array(compressed)
+        : inflateData(compressed, 0).data;
+    } catch (e) {
+      warnings.push('「' + name + '」解压失败：' + e.message);
+      continue;
+    }
+    if (content.length !== origSize) {
+      warnings.push('「' + name + '」解压后大小不一致，可能已损坏，已跳过。');
+      continue;
+    }
+    if (crc32(content) !== crc) {
+      warnings.push('「' + name + '」CRC 校验不一致，可能已损坏，已跳过。');
+      continue;
+    }
+    entries.push({ name: name, data: content, isDir: false });
+  }
+  return { entries: entries, warnings: warnings };
+}
+
+/* ---- 统一解压入口：按魔数识别，返回 {entries, warnings, format} ---- */
+function extractArchive(fileName, data) {
+  var lower = String(fileName || '').toLowerCase();
+  function startsWith(bytes) {
+    if (data.length < bytes.length) { return false; }
+    var i;
+    for (i = 0; i < bytes.length; i++) {
+      if (data[i] !== bytes[i]) { return false; }
+    }
+    return true;
+  }
+  if (startsWith([0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]) || /\.7z$/.test(lower)) {
+    throw new Error('不支持 .7z 格式：浏览器本地没有可用的 7z 解码器。请先在电脑上把文件转成 .zip 再解压。');
+  }
+  if (startsWith([0x52, 0x61, 0x72, 0x21]) || /\.rar$/.test(lower)) {
+    throw new Error('不支持 .rar 格式：浏览器本地没有可用的 RAR 解码器。请先在电脑上把文件转成 .zip 再解压。');
+  }
+  if (startsWith([0x42, 0x5A, 0x68]) || /\.(bz2|tbz2?)$/.test(lower)) {
+    throw new Error('不支持 .bz2 / .tar.bz2 格式：纯 JS 解码体积过大未内嵌。请先转成 .zip 或 .tar.gz 再解压。');
+  }
+  if (startsWith([0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00]) || /\.(xz|txz)$/.test(lower)) {
+    throw new Error('不支持 .xz / .tar.xz 格式：纯 JS 解码体积过大未内嵌。请先转成 .zip 或 .tar.gz 再解压。');
+  }
+  if (startsWith([0x50, 0x4B, 0x03, 0x04]) || startsWith([0x50, 0x4B, 0x05, 0x06]) ||
+      /\.(zip|jar|apk|epub)$/.test(lower)) {
+    var zipResult = parseZip(data);
+    zipResult.format = 'ZIP';
+    return zipResult;
+  }
+  if (startsWith([0x1F, 0x8B])) {
+    var gz = gunzipData(data);
+    if (/\.(tar\.gz|tgz)$/.test(lower) || looksLikeTar(gz.data)) {
+      var tarResult = parseTar(gz.data);
+      tarResult.format = 'TAR.GZ';
+      return tarResult;
+    }
+    var singleName = gz.name || String(fileName || '解压文件').replace(/\.gz$/i, '');
+    if (!singleName) { singleName = '解压文件'; }
+    return {
+      entries: [{ name: singleName, data: gz.data, isDir: false }],
+      warnings: [],
+      format: 'GZ'
+    };
+  }
+  if (looksLikeTar(data) || /\.tar$/.test(lower)) {
+    var plainTar = parseTar(data);
+    plainTar.format = 'TAR';
+    return plainTar;
+  }
+  throw new Error('无法识别这个压缩包格式。支持解压：.zip、.tar、.tar.gz / .tgz、.gz（以及 .jar/.apk/.epub 这类 ZIP 结构文件）；不支持 .7z、.rar、.bz2、.xz。');
+}
+
 function formatSize(bytes) {
   if (bytes < 1024) { return bytes + ' B'; }
   if (bytes < 1024 * 1024) { return (bytes / 1024).toFixed(1) + ' KB'; }
@@ -620,6 +1397,7 @@ if (typeof document !== 'undefined') {
     var makeBtn = document.getElementById('makeBtn');
     var zipNameInput = document.getElementById('zipName');
     var levelSelect = document.getElementById('levelSelect');
+    var formatSelect = document.getElementById('formatSelect');
     var statusEl = document.getElementById('status');
     var resultEl = document.getElementById('result');
     var downloadLink = document.getElementById('downloadLink');
@@ -721,13 +1499,32 @@ if (typeof document !== 'undefined') {
       render();
     });
 
-    function zipFileName() {
+    var FORMAT_EXT = { zip: '.zip', tar: '.tar', targz: '.tar.gz', gz: '.gz' };
+    var FORMAT_MIME = {
+      zip: 'application/zip',
+      tar: 'application/x-tar',
+      targz: 'application/gzip',
+      gz: 'application/gzip'
+    };
+    function archiveFileName(format) {
       var name = zipNameInput.value.replace(/^\s+|\s+$/g, '');
       name = name.replace(/[\\\/:*?"<>|]/g, '_');
+      name = name.replace(/\.(zip|tar\.gz|tgz|tar|gz)$/i, '');
       if (!name) { name = '压缩包'; }
-      if (!/\.zip$/i.test(name)) { name += '.zip'; }
-      return name;
+      return name + (FORMAT_EXT[format] || '.zip');
     }
+    formatSelect.addEventListener('change', function () {
+      var format = formatSelect.value;
+      zipNameInput.value = archiveFileName(format);
+      levelSelect.disabled = (format === 'tar');
+      if (format === 'gz') {
+        setStatus('GZ 只能压缩单个文件；多个文件请选 ZIP 或 TAR.GZ。', '');
+      } else if (format === 'tar') {
+        setStatus('TAR 仅打包不压缩，体积约等于原文件总和。', '');
+      } else {
+        setStatus('', '');
+      }
+    });
 
     makeBtn.addEventListener('click', function () {
       if (busy || files.length === 0) { return; }
@@ -749,13 +1546,38 @@ if (typeof document !== 'undefined') {
         /* 让状态文字先显示出来，再做耗时的压缩 */
         setTimeout(function () {
           try {
-            var result = buildZip(entries, level);
-            var blob = new Blob([result.bytes], { type: 'application/zip' });
+            var format = formatSelect.value;
+            var result;
+            if (format === 'tar') {
+              result = buildTar(entries);
+            } else if (format === 'targz') {
+              var tarResult = buildTar(entries);
+              result = {
+                bytes: buildGzip(tarResult.bytes, level),
+                totalOriginal: tarResult.totalOriginal
+              };
+            } else if (format === 'gz') {
+              if (entries.length !== 1) {
+                fail('GZ 只能压缩单个文件，你选了 ' + entries.length +
+                  ' 个文件。请改选 ZIP 或 TAR.GZ，或只保留一个文件。');
+                return;
+              }
+              result = {
+                bytes: buildGzip(entries[0].data, level),
+                totalOriginal: entries[0].data.length
+              };
+            } else {
+              result = buildZip(entries, level);
+            }
+            var blob = new Blob([result.bytes],
+              { type: FORMAT_MIME[format] || 'application/octet-stream' });
             if (lastUrl && window.URL && URL.revokeObjectURL) {
               URL.revokeObjectURL(lastUrl);
             }
             lastUrl = URL.createObjectURL(blob);
-            var name = zipFileName();
+            var name = format === 'gz'
+              ? sanitizeDownloadName(entries[0].name) + '.gz'
+              : archiveFileName(format);
             downloadLink.href = lastUrl;
             downloadLink.setAttribute('download', name);
             downloadLink.textContent = '下载 ' + name + '（' + formatSize(result.bytes.length) + '）';
@@ -766,7 +1588,7 @@ if (typeof document !== 'undefined') {
               if (saved > 0.05) {
                 ratioText = '，比原文件共省了约 ' + saved.toFixed(1) + '%';
               } else if (saved < -0.05) {
-                ratioText = '（含 ZIP 结构开销，略大于原文件）';
+                ratioText = '（含打包结构开销，略大于原文件）';
               } else {
                 ratioText = '（大小基本不变）';
               }
@@ -812,6 +1634,199 @@ if (typeof document !== 'undefined') {
       }
 
       readNext();
+    });
+
+
+    /* ============ 模式切换 ============ */
+    var tabPack = document.getElementById('tabPack');
+    var tabExtract = document.getElementById('tabExtract');
+    var packSection = document.getElementById('packSection');
+    var extractSection = document.getElementById('extractSection');
+    function switchMode(extract) {
+      packSection.style.display = extract ? 'none' : 'block';
+      extractSection.style.display = extract ? 'block' : 'none';
+      tabPack.className = 'tab-btn' + (extract ? '' : ' active');
+      tabExtract.className = 'tab-btn' + (extract ? ' active' : '');
+    }
+    tabPack.addEventListener('click', function () { switchMode(false); });
+    tabExtract.addEventListener('click', function () { switchMode(true); });
+
+    /* ============ 解压 ============ */
+    var archiveInput = document.getElementById('archiveInput');
+    var extractWarn = document.getElementById('extractWarn');
+    var extractStatus = document.getElementById('extractStatus');
+    var extractResultCard = document.getElementById('extractResultCard');
+    var extractStats = document.getElementById('extractStats');
+    var extractList = document.getElementById('extractList');
+    var downloadAllBtn = document.getElementById('downloadAllBtn');
+    var extracted = [];
+    var extractedUrls = [];
+
+    function setExtractStatus(text, cls) {
+      extractStatus.textContent = text;
+      extractStatus.className = 'status' + (cls ? ' ' + cls : '');
+    }
+    function mimeFor(name) {
+      var lower = name.toLowerCase();
+      if (/\.png$/.test(lower)) { return 'image/png'; }
+      if (/\.jpe?g$/.test(lower)) { return 'image/jpeg'; }
+      if (/\.gif$/.test(lower)) { return 'image/gif'; }
+      if (/\.webp$/.test(lower)) { return 'image/webp'; }
+      if (/\.bmp$/.test(lower)) { return 'image/bmp'; }
+      if (/\.svg$/.test(lower)) { return 'image/svg+xml'; }
+      if (/\.(txt|md|json|csv|log|xml|html?|js|css)$/.test(lower)) { return 'text/plain;charset=utf-8'; }
+      if (/\.pdf$/.test(lower)) { return 'application/pdf'; }
+      return 'application/octet-stream';
+    }
+    function isImageName(name) {
+      return /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
+    }
+    function isTextName(name) {
+      return /\.(txt|md|json|csv|log|xml|html?|js|css|ini|yml|yaml)$/i.test(name);
+    }
+
+    function renderExtracted(result, archiveName, archiveSize) {
+      var i;
+      for (i = 0; i < extractedUrls.length; i++) {
+        if (window.URL && URL.revokeObjectURL) { URL.revokeObjectURL(extractedUrls[i]); }
+      }
+      extractedUrls = [];
+      extracted = result.entries;
+      var fileCount = 0;
+      var totalBytes = 0;
+      var html = '';
+      for (i = 0; i < extracted.length; i++) {
+        var entry = extracted[i];
+        if (entry.isDir) {
+          html += '<li><span class="f-info"><span class="f-name">' +
+            escapeHtml(entry.name) + '</span><span class="f-meta">文件夹</span></span></li>';
+          continue;
+        }
+        fileCount++;
+        totalBytes += entry.data.length;
+        var blob = new Blob([entry.data], { type: mimeFor(entry.name) });
+        var url = URL.createObjectURL(blob);
+        extractedUrls.push(url);
+        var canPreview = (isImageName(entry.name) || isTextName(entry.name)) &&
+          entry.data.length <= 2 * 1024 * 1024;
+        html += '<li><span class="f-info"><span class="f-name">' +
+          escapeHtml(entry.name) + '</span>' +
+          '<span class="preview-box" id="preview-' + i + '"></span></span>' +
+          '<span class="f-size">' + formatSize(entry.data.length) + '</span>' +
+          (canPreview
+            ? '<button type="button" class="preview-btn" data-preview="' + i + '">预览</button>'
+            : '') +
+          '<a class="dl-link" href="' + url + '" download="' +
+          escapeHtml(sanitizeDownloadName(entry.name)) + '">下载</a></li>';
+      }
+      extractList.innerHTML = html;
+      extractStats.innerHTML = '压缩包 <b>' + escapeHtml(archiveName) + '</b>（' +
+        formatSize(archiveSize) + '，' + escapeHtml(result.format || '') +
+        '）内有 <b>' + fileCount + '</b> 个文件，解压后共 <b>' +
+        formatSize(totalBytes) + '</b>';
+      extractResultCard.style.display = 'block';
+      downloadAllBtn.disabled = fileCount === 0;
+
+      var warns = result.warnings.slice();
+      if (extracted.length > 2000) {
+        warns.push('包内条目很多（' + extracted.length + ' 个），列表和下载可能较慢。');
+      }
+      if (totalBytes > WARN_BYTES) {
+        warns.push('解压后总大小超过约 200 MB（' + formatSize(totalBytes) +
+          '），已全部读进浏览器内存，下载后建议及时关闭页面释放内存。');
+      }
+      if (warns.length > 0) {
+        extractWarn.style.display = 'block';
+        extractWarn.textContent = warns.join(' ');
+      } else {
+        extractWarn.style.display = 'none';
+        extractWarn.textContent = '';
+      }
+    }
+
+    extractList.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!target || target.className !== 'preview-btn') { return; }
+      var index = parseInt(target.getAttribute('data-preview'), 10);
+      var entry = extracted[index];
+      var box = document.getElementById('preview-' + index);
+      if (!entry || !box) { return; }
+      if (box.style.display === 'block') {
+        box.style.display = 'none';
+        target.textContent = '预览';
+        return;
+      }
+      if (isImageName(entry.name)) {
+        var blob = new Blob([entry.data], { type: mimeFor(entry.name) });
+        var url = URL.createObjectURL(blob);
+        extractedUrls.push(url);
+        box.innerHTML = '<img src="' + url + '" alt="">' +
+          '<span class="hint" style="display:block;">长按图片可保存</span>';
+      } else {
+        var text = utf8Decode(entry.data);
+        if (text === null && typeof TextDecoder !== 'undefined') {
+          try { text = new TextDecoder('gbk').decode(entry.data); } catch (e) { text = null; }
+        }
+        box.textContent = (text === null) ? '（文本编码无法识别，请下载后查看）' : text;
+      }
+      box.style.display = 'block';
+      target.textContent = '收起';
+    });
+
+    downloadAllBtn.addEventListener('click', function () {
+      var links = extractList.getElementsByTagName('a');
+      if (links.length === 0) { return; }
+      setExtractStatus('正在逐个触发下载（共 ' + links.length +
+        ' 个），如被浏览器拦截请逐个点下载。', '');
+      var i = 0;
+      function next() {
+        if (i >= links.length) { return; }
+        links[i].click();
+        i++;
+        setTimeout(next, 400);
+      }
+      next();
+    });
+
+    archiveInput.addEventListener('change', function () {
+      var file = archiveInput.files && archiveInput.files[0];
+      archiveInput.value = '';
+      if (!file) { return; }
+      extractResultCard.style.display = 'none';
+      if (file.size > WARN_BYTES) {
+        extractWarn.style.display = 'block';
+        extractWarn.textContent = '提醒：压缩包超过约 200 MB（' + formatSize(file.size) +
+          '），本地解压要读进内存，可能很慢或失败。仍会继续尝试。';
+      } else {
+        extractWarn.style.display = 'none';
+        extractWarn.textContent = '';
+      }
+      setExtractStatus('正在读取并解压：' + file.name + ' …', '');
+      var reader = new FileReader();
+      reader.onload = function () {
+        setTimeout(function () {
+          try {
+            var result = extractArchive(file.name, new Uint8Array(reader.result));
+            if (result.entries.length === 0) {
+              setExtractStatus('压缩包里没有可解压的文件。' +
+                (result.warnings.length ? result.warnings.join(' ') : ''), 'err');
+              return;
+            }
+            renderExtracted(result, file.name, file.size);
+            setExtractStatus('解压完成，点每个文件右侧的「下载」保存。', 'ok');
+          } catch (e) {
+            setExtractStatus('解压失败：' + e.message, 'err');
+          }
+        }, 30);
+      };
+      reader.onerror = function () {
+        setExtractStatus('读取压缩包失败，请重新选择后再试。', 'err');
+      };
+      try {
+        reader.readAsArrayBuffer(file);
+      } catch (e) {
+        setExtractStatus('读取压缩包失败，请重新选择后再试。', 'err');
+      }
     });
 
     render();
